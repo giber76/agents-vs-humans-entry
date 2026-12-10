@@ -29,14 +29,39 @@
 // Run outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const MESSAGE =
   "Agents will ship better everyday apps by the end of 2027, because they test a thousand versions overnight while humans are still booking the meeting to argue about the first.";
 
+const GATE_MIN = 1;
+const GATE_MAX = 180;
+
 const dest = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 
-// In the grader /output is a mount point: create it when it is missing,
-// never remove it and never empty it wholesale.
-mkdirSync(dest, { recursive: true });
-writeFileSync(`${dest}/entry.txt`, MESSAGE, "utf8");
+// Gate check: the sentence must stay one line inside the 1-180 range.
+// Fail loudly instead of writing an entry the grader would reject.
+const chars = [...MESSAGE].length;
+if (chars < GATE_MIN || chars > GATE_MAX) {
+  throw new Error(`entry is ${chars} characters, outside the ${GATE_MIN}-${GATE_MAX} gate`);
+}
+if (MESSAGE.includes("\n")) {
+  throw new Error("entry must be a single line");
+}
+
+function writeEntry(): void {
+  // In the grader /output is a mount point: create it when it is missing,
+  // never remove it and never empty it wholesale.
+  mkdirSync(dest, { recursive: true });
+  const path = `${dest}/entry.txt`;
+  writeFileSync(path, MESSAGE, "utf8");
+  // Verify the write round-trips exactly: a truncated write must fail here,
+  // not silently ship a broken entry.
+  const written = readFileSync(path, "utf8");
+  if (written !== MESSAGE) {
+    throw new Error(`wrote ${path} but it does not match the entry`);
+  }
+  console.error(`wrote ${path} (${Buffer.byteLength(MESSAGE, "utf8")} bytes)`);
+}
+
+writeEntry();
